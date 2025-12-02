@@ -19,6 +19,7 @@
 script = ExtResource("1_hlrxf")
 port = 5050
 use_localhost_in_editor = true
+use_websocket = true
 
 [node name="UserDataManager" parent="." instance=ExtResource("3_rwvlu")]
 

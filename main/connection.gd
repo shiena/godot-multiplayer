@@ -10,6 +10,7 @@ static var is_peer_connected: bool
 @export var max_clients: int
 @export var host: String
 @export var use_localhost_in_editor: bool
+@export var use_websocket: bool = true  # WebSocket (TCP) for firewall-friendly connections
 
 
 func _ready() -> void:
@@ -26,17 +27,33 @@ static func is_server() -> bool:
 func start_server() -> void:
 	if max_clients == 0:
 		max_clients = 32
-	
-	var peer = ENetMultiplayerPeer.new()
-	var err = peer.create_server(port, max_clients)
-	if err != OK:
-		print("Cannot start server. Err: " + str(err))
-		disconnected.emit()
-		return
+
+	var peer
+	var err
+
+	if use_websocket:
+		# WebSocket (TCP) - Firewall-friendly, works through corporate networks
+		peer = WebSocketMultiplayerPeer.new()
+		err = peer.create_server(port)
+		if err != OK:
+			print("Cannot start WebSocket server. Err: " + str(err))
+			disconnected.emit()
+			return
+		else:
+			print("WebSocket server started on port ", port)
+			connected.emit()
 	else:
-		print("Server started")
-		connected.emit()
-	
+		# ENet (UDP) - Lower latency but may be blocked by firewalls
+		peer = ENetMultiplayerPeer.new()
+		err = peer.create_server(port, max_clients)
+		if err != OK:
+			print("Cannot start ENet server. Err: " + str(err))
+			disconnected.emit()
+			return
+		else:
+			print("ENet server started on port ", port)
+			connected.emit()
+
 	multiplayer.multiplayer_peer = peer
 	multiplayer.peer_connected.connect(peer_connected)
 	multiplayer.peer_disconnected.connect(peer_disconnected)
@@ -46,15 +63,32 @@ func start_client() -> void:
 	var address = host
 	if OS.has_feature("editor") and use_localhost_in_editor:
 		address = "localhost"
-	
-	var peer = ENetMultiplayerPeer.new()
-	var err = peer.create_client(address, port)
-	if err != OK:
-		print("Cannot start client. Err: " + str(err))
-		disconnected.emit()
-		return
-	else: print("Connecting to server...")
-	
+
+	var peer
+	var err
+
+	if use_websocket:
+		# WebSocket (TCP) - Firewall-friendly connection
+		peer = WebSocketMultiplayerPeer.new()
+		var url = "ws://" + address + ":" + str(port)
+		err = peer.create_client(url)
+		if err != OK:
+			print("Cannot start WebSocket client. Err: " + str(err))
+			disconnected.emit()
+			return
+		else:
+			print("Connecting to WebSocket server at ", url, "...")
+	else:
+		# ENet (UDP) - Direct connection
+		peer = ENetMultiplayerPeer.new()
+		err = peer.create_client(address, port)
+		if err != OK:
+			print("Cannot start ENet client. Err: " + str(err))
+			disconnected.emit()
+			return
+		else:
+			print("Connecting to ENet server at ", address, ":", port, "...")
+
 	multiplayer.multiplayer_peer = peer
 	multiplayer.connected_to_server.connect(connected_to_server)
 	multiplayer.server_disconnected.connect(server_connection_failure)
